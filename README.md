@@ -53,8 +53,10 @@ shell spawns both as child processes and gates them behind a lock screen.
    up (e.g. inside `Documents`). AraLegal will refuse to use a folder inside
    its own install directory.
 4. **Set a password** (minimum 10 characters). You'll enter it every
-   time you open AraLegal. **It can't be recovered** — if you forget it,
-   the workspace data is unreadable. Write it down somewhere safe.
+   time you open AraLegal. **It can't be recovered**: write it down
+   somewhere safe. The password locks the app; it does **not** encrypt the
+   documents and the database in the workspace folder. Anyone who can open
+   that folder can read them, so turn on BitLocker.
 5. **Settings → Models & API Keys** — paste in at least one model
    provider key (Anthropic and/or Gemini). Links to where to get each
    key are alongside the form.
@@ -489,14 +491,14 @@ aralocal/
 
 | Layer        | Tech                                                          |
 |--------------|---------------------------------------------------------------|
-| Shell        | Electron 33 (Chromium 130, Node 20)                           |
+| Shell        | Electron 45 (Chromium 156, Node 24)                           |
 | Renderer     | Next.js 16 (Turbopack), React 19, TypeScript 5, Tailwind 4    |
 | Backend      | Express 4, TypeScript 5, tsx (dev), Node 20                   |
 | Database     | SQLite via `better-sqlite3` (synchronous, WAL mode)           |
 | Auth         | Node `crypto` (scrypt + HS256 HMAC) — no third-party deps     |
 | File storage | Plain filesystem under `<workspace>/files/`                   |
 | LLM          | `@anthropic-ai/sdk`, `@google/generative-ai`                  |
-| DOCX→PDF     | LibreOffice 25.8.6 bundled via `libreoffice-convert`          |
+| DOCX→PDF     | LibreOffice 25.8.6, bundled                                  |
 | Packaging    | electron-builder + NSIS (Windows)                             |
 | Dev tooling  | concurrently, wait-on, cross-env, tsx, electron-rebuild       |
 

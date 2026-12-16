@@ -13,7 +13,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useUserProfile } from "@/contexts/UserProfileContext";
-import { MODELS } from "@/app/components/assistant/ModelToggle";
+import { DEFAULT_MODEL_ID, MODELS } from "@/app/components/assistant/ModelToggle";
 import {
     isModelAvailable,
     modelGroupToProvider,
@@ -39,7 +39,7 @@ export default function ModelsAndApiKeysPage() {
                         <TabularModelDropdown
                             value={
                                 profile?.tabularModel ??
-                                "gemini-3-flash-preview"
+                                DEFAULT_MODEL_ID
                             }
                             apiKeys={{
                                 claudeApiKey: profile?.claudeApiKey ?? null,

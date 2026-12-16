@@ -668,7 +668,7 @@ export async function handleDocumentUpload(
         pdfStoragePath = pdfKey;
       } catch (err) {
         console.error(
-          `[upload] DOCX→PDF conversion failed for ${filename}:`,
+          `[upload] DOCX→PDF conversion failed for ${docId}:`,
           err,
         );
       }

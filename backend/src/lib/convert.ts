@@ -1,19 +1,12 @@
+import { execFile } from "child_process";
+import * as fs from "fs/promises";
+import * as os from "os";
+import * as path from "path";
+import { pathToFileURL } from "url";
 import { promisify } from "util";
 import JSZip from "jszip";
 import { safeSpawnEnv } from "./safeSpawn";
-import { bundledSofficePath } from "./libreofficeStatus";
-
-let _convert:
-  | ((buf: Buffer, ext: string, filter: undefined) => Promise<Buffer>)
-  | null = null;
-
-async function getConvert() {
-  if (!_convert) {
-    const libre = await import("libreoffice-convert");
-    _convert = promisify(libre.default.convert.bind(libre.default));
-  }
-  return _convert;
-}
+import { probeLibreOffice } from "./libreofficeStatus";
 
 /**
  * Some older Windows/Word archives store .docx entries with backslash
@@ -46,77 +39,62 @@ export async function normalizeDocxZipPaths(buffer: Buffer): Promise<Buffer> {
   return zip.generateAsync({ type: "nodebuffer" });
 }
 
-/**
- * Serialize conversions so the env-scrub below cannot interleave with
- * unrelated child_process spawns elsewhere in the backend (defense in depth).
- */
+// One conversion at a time: each one starts a LibreOffice process.
 let convertChain: Promise<unknown> = Promise.resolve();
-
-/**
- * libreoffice-convert spawns `soffice` internally, inheriting process.env. The
- * backend's env carries JWT_SECRET and all the AI provider API keys — none of
- * which should leak to soffice (or to anyone enumerating its env block).
- * Temporarily replace process.env with a minimal allow-list during the call,
- * then restore.
- */
-async function withScrubbedEnv<T>(fn: () => Promise<T>): Promise<T> {
-  const original = process.env;
-  // Object.defineProperty assignment — process.env is a special object on
-  // some Node versions, plain assignment works.
-  const scrubbed = safeSpawnEnv();
-  // Pin libreoffice-convert to the bundled binary so it never resolves
-  // to a stale system install. Honored as LIBRE_OFFICE_PATH by the
-  // package; harmless on platforms without a bundle (null path skipped).
-  const bundled = bundledSofficePath();
-  if (bundled) scrubbed.LIBRE_OFFICE_PATH = bundled;
-  process.env = scrubbed;
-  try {
-    return await fn();
-  } finally {
-    process.env = original;
-  }
-}
 
 // Hard caps for LibreOffice conversion. A pathological DOCX can hang
 // soffice indefinitely or produce a runaway PDF; these limit blast radius.
-const CONVERT_TIMEOUT_MS = 60_000;
+const CONVERT_TIMEOUT_MS = 120_000;
 const CONVERT_MAX_OUTPUT_BYTES = 200 * 1024 * 1024;
+
+// Creating a LibreOffice profile takes many seconds, so it is kept.
+const PROFILE_DIR = path.join(os.tmpdir(), "aralegal-soffice-profile");
 
 /**
  * Convert a DOCX/DOC buffer to PDF using LibreOffice.
- * Throws if LibreOffice is not installed, conversion fails, conversion
- * runs longer than CONVERT_TIMEOUT_MS, or output exceeds
- * CONVERT_MAX_OUTPUT_BYTES.
+ * Throws if LibreOffice is missing, fails, runs longer than
+ * CONVERT_TIMEOUT_MS, or produces more than CONVERT_MAX_OUTPUT_BYTES.
  */
 export async function docxToPdf(buffer: Buffer): Promise<Buffer> {
   const run = async () => {
-    const convert = await getConvert();
-    const normalized = await normalizeDocxZipPaths(buffer);
-    const work = withScrubbedEnv(() => convert(normalized, ".pdf", undefined));
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(
-        () =>
-          reject(
-            new Error(
-              `LibreOffice conversion timed out after ${CONVERT_TIMEOUT_MS}ms`,
-            ),
-          ),
-        CONVERT_TIMEOUT_MS,
-      );
-    });
-    let out: Buffer;
+    const soffice = await probeLibreOffice();
+    if (!soffice.available) throw new Error("LibreOffice is not available");
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "aralegal-convert-"));
     try {
-      out = await Promise.race([work, timeout]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-    if (out.length > CONVERT_MAX_OUTPUT_BYTES) {
-      throw new Error(
-        `LibreOffice conversion produced ${out.length} bytes; max is ${CONVERT_MAX_OUTPUT_BYTES}`,
+      const source = path.join(dir, "source");
+      const output = path.join(dir, "source.pdf");
+      await fs.writeFile(source, await normalizeDocxZipPaths(buffer));
+      await promisify(execFile)(
+        soffice.path ?? "soffice",
+        [
+          `-env:UserInstallation=${pathToFileURL(PROFILE_DIR)}`,
+          "--headless",
+          "--convert-to",
+          "pdf",
+          "--outdir",
+          dir,
+          source,
+        ],
+        {
+          timeout: CONVERT_TIMEOUT_MS,
+          windowsHide: true,
+          // Keeps JWT_SECRET and the provider API keys from the child.
+          env: safeSpawnEnv(),
+        },
       );
+      const { size } = await fs.stat(output);
+      if (size > CONVERT_MAX_OUTPUT_BYTES) {
+        throw new Error(
+          `LibreOffice conversion produced ${size} bytes; max is ${CONVERT_MAX_OUTPUT_BYTES}`,
+        );
+      }
+      return await fs.readFile(output);
+    } finally {
+      // Windows may still hold a file of the closing process.
+      await fs
+        .rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+        .catch(() => undefined);
     }
-    return out;
   };
   const next = convertChain.then(run, run);
   convertChain = next.catch(() => undefined);

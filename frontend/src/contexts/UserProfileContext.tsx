@@ -1,5 +1,6 @@
 "use client";
 
+import { currentModelId } from "@/app/components/assistant/ModelToggle";
 import React, {
     createContext,
     useContext,
@@ -69,7 +70,7 @@ function toClientProfile(p: ServerProfile | null): UserProfile {
             p?.credits_reset_date ?? new Date().toISOString(),
         creditsRemaining: UNMETERED,
         tier: p?.tier ?? "Free",
-        tabularModel: p?.tabular_model ?? "gemini-3-flash-preview",
+        tabularModel: currentModelId(p?.tabular_model),
         claudeApiKey: p?.claude_api_key ?? null,
         geminiApiKey: p?.gemini_api_key ?? null,
     };

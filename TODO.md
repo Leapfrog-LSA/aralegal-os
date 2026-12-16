@@ -2,7 +2,7 @@
 
 ## Security
 
-- **Next.js 16.0.3 has a security advisory** ([CVE-2025-66478](https://nextjs.org/blog/CVE-2025-66478)). Bump `frontend/package.json` `next` to the latest 16.x patch when convenient. Drop-in within the 16.x line.
+- **Frontend advisories without a compatible fix** (`npm audit --omit=dev`): `exceljs` and its zip libraries (used only to write Excel files), `katex`. Wait for a new `exceljs`; the fix npm proposes is a downgrade.
 
 ## Dependency hygiene (low priority)
 

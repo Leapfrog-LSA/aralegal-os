@@ -10,12 +10,15 @@ function formatCellForExport(cell: TabularCell | undefined): string {
     if (cell.status === "error") return "Error";
     const summary = cell.content?.summary;
     if (!summary) return "";
-    const { processed } = preprocessCitations(summary);
+    const { processed, citations } = preprocessCitations(summary);
+    const warning = citations.some((c) => c.check === "not_found")
+        ? " [quote not found in the document: check]"
+        : "";
     return processed
         .replace(/§\d+§/g, "")
         .replace(/\[\[([^\]]+)\]\]/g, "$1")
         .replace(/[ \t]+/g, " ")
-        .trim();
+        .trim() + warning;
 }
 
 function sanitizeFilename(name: string): string {

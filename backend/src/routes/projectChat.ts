@@ -1,3 +1,4 @@
+import { UserFacingError } from "../lib/llm";
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth";
 import { createServerSupabase } from "../lib/supabase";
@@ -11,6 +12,7 @@ import {
     PROJECT_EXTRA_TOOLS,
     type ChatMessage,
 } from "../lib/chatTools";
+import { promptLabel } from "../lib/untrusted";
 import { getUserApiKeys } from "../lib/userSettings";
 import { checkProjectAccess } from "../lib/access";
 
@@ -112,7 +114,7 @@ projectChatRouter.post("/", requireAuth, async (req, res) => {
                   return m;
               return {
                   ...m,
-                  content: `${m.content}\n\ndisplayed_doc: ${displayed_doc.filename}, displayed_doc_id: ${displayed_doc.document_id}`,
+                  content: `${m.content}\n\ndisplayed_doc: ${promptLabel(displayed_doc.filename)}, displayed_doc_id: ${displayed_doc.document_id}`,
               };
           })
         : enrichedMessages;
@@ -131,7 +133,8 @@ projectChatRouter.post("/", requireAuth, async (req, res) => {
         }
         const lines = attached_documents.map((d) => {
             const slug = slugByDocumentId.get(d.document_id);
-            return slug ? `- ${slug}: ${d.filename}` : `- ${d.filename}`;
+            const name = promptLabel(d.filename);
+            return slug ? `- ${slug}: ${name}` : `- ${name}`;
         });
         systemPromptExtra += `\n\nUSER-ATTACHED DOCUMENTS FOR THIS TURN:\nThe user has attached the following document(s) directly to their latest message. Treat these as the primary focus of the request unless their message clearly says otherwise.\n${lines.join("\n")}`;
     }
@@ -157,7 +160,7 @@ projectChatRouter.post("/", requireAuth, async (req, res) => {
     try {
         write(`data: ${JSON.stringify({ type: "chat_id", chatId })}\n\n`);
 
-        const { fullText, events } = await runLLMStream({
+        const { fullText, events, citationChecks } = await runLLMStream({
             apiMessages,
             docStore,
             docIndex,
@@ -171,7 +174,12 @@ projectChatRouter.post("/", requireAuth, async (req, res) => {
             projectId,
         });
 
-        const annotations = extractAnnotations(fullText, docIndex, events);
+        const annotations = extractAnnotations(
+            fullText,
+            docIndex,
+            events,
+            citationChecks,
+        );
         await db.from("chat_messages").insert({
             chat_id: chatId,
             role: "assistant",
@@ -189,7 +197,7 @@ projectChatRouter.post("/", requireAuth, async (req, res) => {
         console.error("[project-chat/stream] error:", err);
         try {
             write(
-                `data: ${JSON.stringify({ type: "error", message: "Stream error" })}\n\n`,
+                `data: ${JSON.stringify({ type: "error", message: err instanceof UserFacingError ? err.message : "Stream error" })}\n\n`,
             );
             write("data: [DONE]\n\n");
         } catch {

@@ -65,7 +65,7 @@ function existingInstall(): string | null {
  *
  * Note on Windows binaries: LibreOffice ships both `soffice.exe`
  * (GUI-subsystem) and `soffice.com` (console-subsystem) in the same
- * directory. We point at `.exe` because libreoffice-convert uses
+ * directory. We point at `.exe` because convert.ts uses
  * `child_process.execFile` (no shell) to run conversions, and `.com`
  * hangs when spawned that way. For headless conversion the GUI
  * binary is fine — output goes to a file, stdout doesn't matter.

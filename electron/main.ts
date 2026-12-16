@@ -25,10 +25,15 @@ import {
   getBackendPort,
   getBackendExitInfo,
 } from "./backend";
-import { spawnFrontend, stopFrontend, waitForFrontend } from "./frontend";
+import {
+  FRONTEND_URL,
+  isFrontendRunning,
+  spawnFrontend,
+  stopFrontend,
+  waitForFrontend,
+} from "./frontend";
 import { initLogging, getLogPath, closeLogging } from "./logging";
 
-const FRONTEND_URL = "http://localhost:3000";
 const LOCAL_USER_ID = "local-user";
 const LOCAL_USER_EMAIL = "user@local";
 const JWT_TTL_SECONDS = 60 * 60 * 24; // 24h
@@ -39,6 +44,35 @@ let currentWorkspace: string | null = null;
 let sessionJwt: string | null = null;
 let sessionSecret: string | null = null;
 let unlocking = false;
+
+function urlOrigin(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** The backend serves the file downloads, under both local addresses. */
+function isBackendUrl(url: string): boolean {
+  const origin = urlOrigin(url);
+  const port = getBackendPort();
+  return (
+    origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`
+  );
+}
+
+function openInBrowser(url: string): void {
+  if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
+}
+
+/** Only the app's own page may ask for the session token. */
+function isAppFrame(event: Electron.IpcMainInvokeEvent): boolean {
+  return (
+    event.senderFrame === win?.webContents.mainFrame &&
+    event.senderFrame.origin === FRONTEND_URL
+  );
+}
 
 function createWindow(): BrowserWindow {
   const w = new BrowserWindow({
@@ -56,6 +90,23 @@ function createWindow(): BrowserWindow {
     },
   });
   w.removeMenu();
+
+  // External pages (links in an answer, above all) open in the browser,
+  // never inside the app, where they would run next to the user's documents.
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (isBackendUrl(url)) w.webContents.downloadURL(url);
+    else if (urlOrigin(url) !== FRONTEND_URL) openInBrowser(url);
+    return { action: "deny" };
+  });
+  const keepInApp = (event: Electron.Event, url: string) => {
+    if (urlOrigin(url) === FRONTEND_URL) return;
+    event.preventDefault();
+    // Save the file instead of replacing the app with it.
+    if (isBackendUrl(url)) w.webContents.downloadURL(url);
+    else openInBrowser(url);
+  };
+  w.webContents.on("will-navigate", (event) => keepInApp(event, event.url));
+  w.webContents.on("will-redirect", (event) => keepInApp(event, event.url));
 
   w.webContents.on(
     "did-fail-load",
@@ -290,6 +341,17 @@ ipcMain.handle("aralegal:unlock", async (_e, password: unknown) => {
       }
       console.warn("[unlock] backend slow to become ready; continuing.");
     }
+    if (app.isPackaged && !isFrontendRunning()) {
+      // Another program on port 3000: never load its page as if it were ours.
+      sessionJwt = null;
+      sessionSecret = null;
+      stopBackend();
+      return {
+        ok: false,
+        error:
+          "The interface could not start. Another program may be using port 3000: close it and try again.",
+      };
+    }
     if (!frontendReady) {
       console.warn("[unlock] frontend slow to become ready; continuing.");
     }
@@ -314,7 +376,9 @@ ipcMain.handle("aralegal:signOut", async () => {
   return { ok: true };
 });
 
-ipcMain.handle("aralegal:getToken", () => sessionJwt);
+ipcMain.handle("aralegal:getToken", (event) =>
+  isAppFrame(event) ? sessionJwt : null,
+);
 ipcMain.handle("aralegal:getUser", () => {
   if (!sessionJwt) return null;
   return { id: LOCAL_USER_ID, email: LOCAL_USER_EMAIL };
@@ -327,12 +391,12 @@ ipcMain.handle("aralegal:getApiPort", () => getBackendPort());
 // remote images. LLM-rendered markdown is the realistic injection vector;
 // this header closes a large class of those without breaking the app.
 const RENDERER_CSP = [
-  "default-src 'self' http://localhost:* ws://localhost:*",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:*",
-  "style-src 'self' 'unsafe-inline' http://localhost:*",
-  "img-src 'self' data: blob: http://localhost:*",
-  "font-src 'self' data: http://localhost:*",
-  "connect-src 'self' http://localhost:* ws://localhost:* https://api.anthropic.com https://generativelanguage.googleapis.com",
+  "default-src 'self' http://localhost:* ws://localhost:* http://127.0.0.1:*",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:* http://127.0.0.1:*",
+  "style-src 'self' 'unsafe-inline' http://localhost:* http://127.0.0.1:*",
+  "img-src 'self' data: blob: http://localhost:* http://127.0.0.1:*",
+  "font-src 'self' data: http://localhost:* http://127.0.0.1:*",
+  "connect-src 'self' http://localhost:* ws://localhost:* http://127.0.0.1:* https://api.anthropic.com https://generativelanguage.googleapis.com",
   "frame-src 'none'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -356,7 +420,15 @@ function installCsp(): void {
   });
 }
 
+// Two copies of the installed app would write to the same database.
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on("second-instance", () => {
+  if (win?.isMinimized()) win.restore();
+  win?.focus();
+});
+
 app.whenReady().then(() => {
+  if (!app.hasSingleInstanceLock()) return;
   installCsp();
   const cfg = readConfig();
   if (isWorkspaceValid(cfg.lastWorkspace)) {

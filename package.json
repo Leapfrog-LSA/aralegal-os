@@ -1,6 +1,6 @@
 {
   "name": "aralegal-desktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "AraLegal — local desktop AI legal platform (Electron shell over the upstream Next.js + Express app)",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -23,13 +23,13 @@
   },
   "devDependencies": {
     "@types/node": "^22.14.1",
-    "concurrently": "^9.1.0",
+    "concurrently": "^10.1.0",
     "cross-env": "^7.0.3",
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8",
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0",
     "tsx": "^4.19.3",
     "typescript": "^5.8.3",
-    "wait-on": "^8.0.1"
+    "wait-on": "^9.5.1"
   },
   "build": {
     "appId": "com.aralegal.desktop",

@@ -11,7 +11,7 @@ Repo: `Leapfrog-LSA/aralocal` · branch di lavoro: `main`
 
 | Parte    | Tecnologia                                              |
 | -------- | ------------------------------------------------------- |
-| Shell    | Electron 33 + electron-builder (installer NSIS Windows) |
+| Shell    | Electron 45 + electron-builder (installer NSIS Windows) |
 | Frontend | Next.js + React + Radix UI + Tiptap                     |
 | Backend  | Express + TypeScript, avviato come processo figlio      |
 | Dati     | SQLite via `better-sqlite3`, dentro la workspace utente |

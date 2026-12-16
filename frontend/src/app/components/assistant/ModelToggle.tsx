@@ -19,13 +19,26 @@ export interface ModelOption {
 }
 
 export const MODELS: ModelOption[] = [
-    { id: "claude-opus-4-7", label: "Claude Opus 4.7", group: "Anthropic" },
-    { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", group: "Anthropic" },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5", group: "Anthropic" },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", group: "Anthropic" },
     { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", group: "Google" },
-    { id: "gemini-3-flash-preview", label: "Gemini 3 Flash", group: "Google" },
+    { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", group: "Google" },
 ];
 
-export const DEFAULT_MODEL_ID = "gemini-3-flash-preview";
+export const DEFAULT_MODEL_ID = "gemini-3.8-flash";
+
+// Keep in step with backend/src/lib/llm/models.ts.
+const LEGACY_MODEL_IDS: Record<string, string> = {
+    "claude-opus-4-7": "claude-opus-5-5",
+    "claude-sonnet-4-6": "claude-sonnet-5-5",
+    "gemini-3-flash-preview": "gemini-3.8-flash",
+};
+
+/** A saved model id, moved to its successor; the default if unknown. */
+export function currentModelId(id: string | null | undefined): string {
+    const current = (id && LEGACY_MODEL_IDS[id]) || id;
+    return current && ALLOWED_MODEL_IDS.has(current) ? current : DEFAULT_MODEL_ID;
+}
 
 export const ALLOWED_MODEL_IDS = new Set(MODELS.map((m) => m.id));
 

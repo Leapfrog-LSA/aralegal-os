@@ -2,10 +2,10 @@ import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { backendDir as resolveBackendDir } from "./paths";
+import { FRONTEND_URL } from "./frontend";
 import { runtimeFilePath } from "./workspace";
 import { setLogRedactions } from "./logging";
 
-const BACKEND_FRONTEND_URL = "http://localhost:3000";
 
 interface SpawnOptions {
   workspace: string;
@@ -59,7 +59,7 @@ export function spawnBackend(opts: SpawnOptions): void {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PORT: "0", // C3: OS picks an available port
-    FRONTEND_URL: BACKEND_FRONTEND_URL,
+    FRONTEND_URL,
     JWT_SECRET: opts.jwtSecret,
     DOWNLOAD_SIGNING_SECRET: opts.downloadSecret,
     WORKSPACE_PATH: opts.workspace,

@@ -5,11 +5,23 @@ import { frontendServerEntry } from "./paths";
 
 const FRONTEND_PORT = 3000;
 
+// The packaged server listens on 127.0.0.1. Load that address, not
+// "localhost": Windows may resolve it to ::1, where another program can be.
+export const FRONTEND_URL =
+  process.env.NODE_ENV === "development"
+    ? `http://localhost:${FRONTEND_PORT}`
+    : `http://127.0.0.1:${FRONTEND_PORT}`;
+
+// Set when our own server says it is listening: an answer on the port alone
+// could come from another program.
+let announced = false;
+
 let frontendProc: ChildProcess | null = null;
 
 export function spawnFrontend(): void {
   if (process.env.NODE_ENV === "development") return; // dev runs `next dev` externally
   if (frontendProc !== null) return;
+  announced = false;
 
   const entry = frontendServerEntry();
   if (!entry) {
@@ -42,6 +54,7 @@ export function spawnFrontend(): void {
   });
   frontendProc.stdout?.on("data", (b: Buffer) => {
     const s = b.toString();
+    if (s.includes("Ready")) announced = true;
     process.stdout.write(`[frontend] ${s}`);
     console.log(`[frontend.stdout] ${s.replace(/\n+$/, "")}`);
   });
@@ -56,17 +69,23 @@ export function spawnFrontend(): void {
   });
 }
 
+export function isFrontendRunning(): boolean {
+  return frontendProc !== null;
+}
+
 export function stopFrontend(): void {
   if (frontendProc && !frontendProc.killed) frontendProc.kill();
   frontendProc = null;
 }
 
 export async function waitForFrontend(timeoutMs = 30_000): Promise<boolean> {
-  const url = `http://localhost:${FRONTEND_PORT}/`;
   const deadline = Date.now() + timeoutMs;
+  const external = process.env.NODE_ENV === "development";
   while (Date.now() < deadline) {
+    if (!external && !isFrontendRunning()) return false;
     try {
-      const resp = await fetch(url, { signal: AbortSignal.timeout(1000) });
+      if (!external && !announced) throw new Error("not listening yet");
+      const resp = await fetch(FRONTEND_URL, { signal: AbortSignal.timeout(1000) });
       if (resp.ok || resp.status < 500) return true;
     } catch {
       // not ready yet

@@ -1,19 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Tool } from "@anthropic-ai/sdk/resources/messages/messages";
-import * as fs from "fs";
-import * as path from "path";
 import type {
     StreamChatParams,
     StreamChatResult,
     NormalizedToolCall,
     NormalizedToolResult,
 } from "./types";
+import { UserFacingError } from "./types";
 import { toClaudeTools } from "./tools";
-
-const RAW_STREAM_DEBUG = !!process.env.ARALEGAL_DEBUG_RAW_STREAM;
-const RAW_STREAM_LOG_PATH = RAW_STREAM_DEBUG
-    ? path.resolve(process.cwd(), "claude-raw-stream.log")
-    : null;
 
 type ContentBlock =
     | { type: "text"; text: string }
@@ -25,7 +19,22 @@ type NativeMessage = {
     content: string | ContentBlock[];
 };
 
-const MAX_TOKENS = 16384;
+// Includes thinking. A low cap cuts long documents off halfway.
+const MAX_TOKENS = 64_000;
+
+/** Bulk and one-shot calls: as little thinking as the model allows. */
+function minimalThinking(model: string): Record<string, unknown> {
+    if (model.startsWith("claude-haiku")) return { thinking: { type: "disabled" } };
+    if (model.startsWith("claude-sonnet"))
+        return { thinking: { type: "between_tools" } };
+    return { output_config: { effort: "low" } }; // Opus always thinks
+}
+
+function refusalError(): UserFacingError {
+    return new UserFacingError(
+        "The model declined this request (safety filter). Rephrase it or choose another model.",
+    );
+}
 
 function client(override?: string | null): Anthropic {
     const apiKey = override?.trim() || process.env.ANTHROPIC_API_KEY || "";
@@ -66,27 +75,16 @@ export async function streamClaude(
                 ? (claudeTools as unknown as Tool[])
                 : undefined,
             max_tokens: MAX_TOKENS,
-            // Claude 4.x models require `thinking.type: "adaptive"` and
-            // drive effort via `output_config.effort` rather than a fixed
-            // token budget. We only opt in when the caller requested it.
+            // Current models return thinking empty unless a summary is asked.
             ...(enableThinking
-                ? ({
-                      thinking: { type: "adaptive" },
+                ? {
+                      thinking: { type: "adaptive", display: "summarized" },
                       output_config: { effort: "high" },
-                  } as unknown as Record<string, unknown>)
-                : {}),
-            // Extended thinking requires temperature to be default (omitted).
+                  }
+                : minimalThinking(model)),
         });
 
         let sawThinking = false;
-
-        if (RAW_STREAM_DEBUG && RAW_STREAM_LOG_PATH) {
-            stream.on("streamEvent", (event) => {
-                const line = JSON.stringify(event);
-                console.log("[claude raw stream]", line);
-                fs.appendFile(RAW_STREAM_LOG_PATH, line + "\n", () => {});
-            });
-        }
 
         stream.on("text", (delta) => {
             callbacks.onContentDelta?.(delta);
@@ -101,6 +99,7 @@ export async function streamClaude(
         const final = await stream.finalMessage();
         if (sawThinking) callbacks.onReasoningBlockEnd?.();
         const stopReason = final.stop_reason;
+        if (stopReason === "refusal") throw refusalError();
         const assistantBlocks = final.content as ContentBlock[];
 
         // Extract text content and tool_use calls from the final assistant
@@ -126,6 +125,12 @@ export async function streamClaude(
             }
         }
 
+        if (stopReason === "max_tokens") {
+            const notice =
+                "\n\n**The answer is incomplete: it reached the maximum length.**";
+            callbacks.onContentDelta?.(notice);
+            fullText += notice;
+        }
         if (stopReason !== "tool_use" || !toolCalls.length || !runTools) {
             break;
         }
@@ -159,10 +164,15 @@ export async function completeClaudeText(params: {
     const anthropic = client(params.apiKeys?.claude);
     const resp = await anthropic.messages.create({
         model: params.model,
-        max_tokens: params.maxTokens ?? 512,
+        // Opus spends part of the cap on thinking.
+        max_tokens:
+            (params.maxTokens ?? 512) +
+            (params.model.startsWith("claude-opus") ? 8_000 : 0),
+        ...minimalThinking(params.model),
         system: params.systemPrompt,
         messages: [{ role: "user", content: params.user }],
     });
+    if (resp.stop_reason === "refusal") throw refusalError();
     const text = resp.content
         .filter((b): b is Anthropic.TextBlock => b.type === "text")
         .map((b) => b.text)

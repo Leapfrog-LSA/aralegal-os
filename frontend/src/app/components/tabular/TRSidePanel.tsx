@@ -13,7 +13,11 @@ import {
     X,
 } from "lucide-react";
 import type { ColumnConfig, AraLegalDocument, TabularCell } from "../shared/types";
-import { preprocessCitations, type ParsedCitation } from "./citation-utils";
+import {
+    citationWarning,
+    preprocessCitations,
+    type ParsedCitation,
+} from "./citation-utils";
 import { getPillClass } from "./pillUtils";
 import { DocView } from "../shared/DocView";
 import { DocxView } from "../shared/DocxView";
@@ -327,16 +331,17 @@ function CitationBadge({
     citation: ParsedCitation;
     onClick: (c: { quote: string; page: number }) => void;
 }) {
+    const warning = citationWarning(citation.check);
     return (
         <button
             type="button"
             data-page={citation.page}
             data-quote={citation.quote}
-            title={`Page ${citation.page}: "${citation.quote}"`}
+            title={`${warning ? `${warning.text}\n` : ""}Page ${citation.page}: "${citation.quote}"`}
             onClick={() =>
                 onClick({ quote: citation.quote, page: citation.page })
             }
-            className="inline-flex items-center justify-center rounded-full bg-gray-200 w-3.5 h-3.5 text-[9px] font-medium text-gray-700 align-super cursor-pointer hover:bg-gray-300 transition-colors"
+            className={`inline-flex items-center justify-center rounded-full w-3.5 h-3.5 text-[9px] font-medium align-super cursor-pointer transition-colors ${warning?.className ?? "bg-gray-200 text-gray-700 hover:bg-gray-300"}`}
         >
             {index + 1}
         </button>

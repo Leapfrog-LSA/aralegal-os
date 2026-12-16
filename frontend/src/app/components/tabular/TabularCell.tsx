@@ -5,7 +5,11 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AlertCircle, Expand } from "lucide-react";
 import type { ColumnConfig, TabularCell as TCell } from "../shared/types";
-import { preprocessCitations, type ParsedCitation } from "./citation-utils";
+import {
+    citationWarning,
+    preprocessCitations,
+    type ParsedCitation,
+} from "./citation-utils";
 import { getPillClass } from "./pillUtils";
 
 interface Props {
@@ -96,9 +100,10 @@ function CellMarkdown({
                         const idx = parseInt(citMatch[1]);
                         const citation = citations[idx];
                         if (citation) {
+                            const warning = citationWarning(citation.check);
                             return (
                                 <span
-                                    title={`Page ${citation.page}: "${citation.quote}"`}
+                                    title={`${warning ? `${warning.text}\n` : ""}Page ${citation.page}: "${citation.quote}"`}
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         if (onCitationClick) {
@@ -110,7 +115,7 @@ function CellMarkdown({
                                             onExpand();
                                         }
                                     }}
-                                    className="mx-0.5 inline-flex items-center justify-center rounded-full bg-gray-200 w-3.5 h-3.5 text-[9px] font-medium text-gray-700 align-super cursor-pointer hover:bg-gray-300 transition-colors"
+                                    className={`mx-0.5 inline-flex items-center justify-center rounded-full w-3.5 h-3.5 text-[9px] font-medium align-super cursor-pointer transition-colors ${warning?.className ?? "bg-gray-200 text-gray-700 hover:bg-gray-300"}`}
                                 >
                                     {idx + 1}
                                 </span>

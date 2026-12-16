@@ -4,6 +4,8 @@ import { createServerSupabase } from "../lib/supabase";
 import { downloadFile } from "../lib/storage";
 import { loadActiveVersion } from "../lib/documentVersions";
 import { normalizeDocxZipPaths } from "../lib/convert";
+import { markCellCitations, prepareDocument } from "../lib/citationCheck";
+import { createFence, promptLabel, type Fence } from "../lib/untrusted";
 import {
     runLLMStream,
     TABULAR_TOOLS,
@@ -860,7 +862,17 @@ tabularRouter.post("/:reviewId/generate", requireAuth, async (req, res) => {
                                 })
                                 .eq("review_id", reviewId)
                                 .eq("document_id", docId)
-                                .eq("column_index", columnIndex);
+                                .eq("column_index", columnIndex)
+                                // Cleared while generating: leave it cleared.
+                                .eq("status", "generating");
+                            const { data: saved } = await db
+                                .from("tabular_cells")
+                                .select("status")
+                                .eq("review_id", reviewId)
+                                .eq("document_id", docId)
+                                .eq("column_index", columnIndex)
+                                .single();
+                            if (saved?.status !== "done") return;
                             write(
                                 `data: ${JSON.stringify({ type: "cell_update", document_id: docId, column_index: columnIndex, content: result, status: "done" })}\n\n`,
                             );
@@ -1046,7 +1058,7 @@ function buildTabularMessages(
     reviewTitle: string,
 ): unknown[] {
     const docList = tabularStore.documents
-        .map((d, i) => `- ROW:${i} "${d.filename}"`)
+        .map((d, i) => `- ROW:${i} "${promptLabel(d.filename)}"`)
         .join("\n");
     const colList = tabularStore.columns
         .map((c, i) => `- COL:${i} "${c.name}"`)
@@ -1341,6 +1353,19 @@ function parseCellContent(
     return null;
 }
 
+// About 250,000 tokens: every model in the list accepts it.
+const MAX_DOCUMENT_CHARS = 1_000_000;
+
+function documentBlock(fence: Fence, filename: string, text: string): string {
+    return `Document: ${promptLabel(filename)}\n\n${fence.wrap(text.slice(0, MAX_DOCUMENT_CHARS))}`;
+}
+
+function truncationNote(text: string): string {
+    return text.length > MAX_DOCUMENT_CHARS
+        ? "**Only the first part of this document was read: it is too long.**\n\n"
+        : "";
+}
+
 async function queryGemini(
     model: string,
     filename: string,
@@ -1360,12 +1385,14 @@ The "summary" and "reasoning" field values may use markdown formatting (bullets,
 
 The "summary" field must contain only the extracted value with inline citations — no explanation or reasoning. Every factual claim in "summary" must be followed immediately by a citation in the format [[page:N||quote:exact quoted text]], where N is the page number and the quote is a short verbatim excerpt (≤ 25 words). The quote must be narrowly scoped to the specific claim it supports — extract only the exact words that support that statement, not the surrounding sentence or paragraph. Do not have multiple claims share the same long quote; if two different statements need different evidence, give each its own short, narrowly-scoped quote. All reasoning and explanation belongs in "reasoning" only, which may also contain citations.`;
 
+    const fence = createFence();
+    const checkable = prepareDocument(documentText);
     let raw: string;
     try {
         raw = await completeText({
             model,
-            systemPrompt: EXTRACTION_SYSTEM,
-            user: `Document: ${filename}\n\n${documentText.slice(0, 120_000)}\n\n---\nInstruction: ${fullPrompt}`,
+            systemPrompt: `${EXTRACTION_SYSTEM}\n\n${fence.policy}`,
+            user: `${documentBlock(fence, filename, documentText)}\n\n---\nInstruction: ${fullPrompt}`,
             maxTokens: 2048,
             apiKeys,
         });
@@ -1387,14 +1414,18 @@ The "summary" field must contain only the extracted value with inline citations 
         };
         return {
             summary:
-                String(parsed.summary ?? parsed.value ?? "").trim() ||
-                "Not addressed",
+                markCellCitations(
+                    String(parsed.summary ?? parsed.value ?? "").trim(),
+                    checkable,
+                ) || "Not addressed",
             flag: (["green", "grey", "yellow", "red"] as const).includes(
                 parsed.flag as "green",
             )
                 ? (parsed.flag as "green")
                 : "grey",
-            reasoning: String(parsed.reasoning ?? ""),
+            reasoning:
+                truncationNote(documentText) +
+                markCellCitations(String(parsed.reasoning ?? ""), checkable),
         };
     } catch {
         return raw.trim()
@@ -1526,7 +1557,9 @@ Rules:
 - The "summary" and "reasoning" string VALUES may use markdown (bullets, bold, italics, etc.) — escape newlines as \\n inside the JSON string. This markdown is rendered in the UI.
 - Output ONLY the JSON lines themselves. Do NOT wrap the response in markdown code fences (e.g. \`\`\`json), and do not add any preamble or summary.`;
 
-    const USER = `Document: ${filename}\n\n${documentText.slice(0, 120_000)}\n\n---\nColumns to extract:\n${columnsDesc}`;
+    const fence = createFence();
+    const checkable = prepareDocument(documentText);
+    const USER = `${documentBlock(fence, filename, documentText)}\n\n---\nColumns to extract:\n${columnsDesc}`;
 
     let contentBuffer = "";
     const pending: Promise<unknown>[] = [];
@@ -1545,13 +1578,22 @@ Rules:
             const col = columns.find((c) => c.index === parsed.column_index);
             if (!col) return;
             await onResult(parsed.column_index, {
-                summary: String(parsed.summary ?? "").trim() || "Not addressed",
+                summary:
+                    markCellCitations(
+                        String(parsed.summary ?? "").trim(),
+                        checkable,
+                    ) || "Not addressed",
                 flag: (["green", "grey", "yellow", "red"] as const).includes(
                     parsed.flag as "green",
                 )
                     ? (parsed.flag as CellResult["flag"])
                     : "grey",
-                reasoning: String(parsed.reasoning ?? ""),
+                reasoning:
+                    truncationNote(documentText) +
+                    markCellCitations(
+                        String(parsed.reasoning ?? ""),
+                        checkable,
+                    ),
             });
         } catch {
             // malformed line — skip
@@ -1561,7 +1603,7 @@ Rules:
     try {
         await streamChatWithTools({
             model,
-            systemPrompt: SYSTEM,
+            systemPrompt: `${SYSTEM}\n\n${fence.policy}`,
             messages: [{ role: "user", content: USER }],
             tools: [],
             apiKeys,
@@ -1641,9 +1683,9 @@ async function extractDocxMarkdown(buf: ArrayBuffer): Promise<string> {
             .replace(/<p[^>]*>(.*?)<\/p>/gi, "$1\n\n")
             .replace(/<[^>]+>/g, "")
             .replace(/&nbsp;/g, " ")
-            .replace(/&amp;/g, "&")
             .replace(/&lt;/g, "<")
             .replace(/&gt;/g, ">")
+            .replace(/&amp;/g, "&")
             .replace(/\n{3,}/g, "\n\n")
             .trim();
     } catch {

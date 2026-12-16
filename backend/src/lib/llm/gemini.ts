@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type {
     StreamChatParams,
     StreamChatResult,
@@ -61,12 +61,12 @@ export async function streamGemini(
                     ? [{ functionDeclarations } as never]
                     : undefined,
                 // When enabled, ask Gemini to surface thought summaries.
-                // When disabled, explicitly zero the thinking budget so the
-                // model skips thinking entirely (saves tokens and latency
-                // for bulk extraction jobs).
+                // When disabled, ask for the lowest level (saves tokens and
+                // latency for bulk extraction jobs); not every Gemini 3
+                // model can turn thinking off.
                 thinkingConfig: enableThinking
                     ? { includeThoughts: true }
-                    : { thinkingBudget: 0 },
+                    : { thinkingLevel: ThinkingLevel.LOW },
             },
         });
 
@@ -77,7 +77,6 @@ export async function streamGemini(
         let sawThinking = false;
 
         for await (const chunk of stream) {
-            console.log("[gemini stream chunk]", JSON.stringify(chunk, null, 2));
             const parts =
                 (chunk as { candidates?: { content?: { parts?: GeminiPart[] } }[] })
                     .candidates?.[0]?.content?.parts ?? [];

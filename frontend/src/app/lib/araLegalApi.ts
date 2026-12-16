@@ -52,7 +52,7 @@ export async function getApiBase(): Promise<string> {
             try {
                 const port = await bridge.getApiPort();
                 if (port && Number.isFinite(port)) {
-                    cachedApiBase = `http://localhost:${port}`;
+                    cachedApiBase = `http://127.0.0.1:${port}`;
                     return cachedApiBase;
                 }
             } catch {

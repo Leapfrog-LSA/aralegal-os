@@ -651,6 +651,8 @@ function createParser() {
         preserveOrder: true,
         trimValues: false,
         parseAttributeValue: false,
+        // Without this, text runs that look like numbers are rewritten (12.10 -> 12.1).
+        parseTagValue: false,
         processEntities: true,
     });
 }

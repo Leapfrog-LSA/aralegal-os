@@ -1,3 +1,5 @@
+import type { CitationCheck } from "../tabular/citation-utils";
+
 // Shared TypeScript types for AraLegal AI legal assistant
 
 export interface AraLegalFolder {
@@ -176,6 +178,8 @@ export interface AraLegalCitationAnnotation {
   filename: string;
   page: number | string;
   quote: string;
+  /** Whether the quote was found in the document; absent in old chats. */
+  check?: CitationCheck;
 }
 
 const PAGE_BREAK_SENTINEL = "[[PAGE_BREAK]]";

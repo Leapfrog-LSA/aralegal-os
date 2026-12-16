@@ -105,3 +105,18 @@
      present in the code and README; the exact date the switch was made is
      [DA VERIFICARE] in the git history. -->
 
+---
+
+## 2026-12-16 — Not merged with Mike 2.x; single fixes are ported by hand
+**Chosen:** Stay on the April 2026 base (AGPL-3.0) and fix defects one at a time.
+**Alternatives:** Merge Mike 2.2 (about 10x our backend, Postgres with 188 SQL functions that the SQLite shim cannot run); run Mike with Docker.
+**Why:** Internal use by one person, no server, no telemetry.
+**Revisit if:** Mike releases its self-contained Windows app (PR #1045), which is MIT: a thin AraLegal layer on top of it could then replace this fork.
+
+## 2026-12-16 — Document text is untrusted, quotes are checked by code
+**Chosen:** Text from documents reaches the model inside a fence with a random id (`backend/src/lib/untrusted.ts`). Every quote is searched in the document (`backend/src/lib/citationCheck.ts`); a quote that is not there is flagged, never corrected.
+**Why:** Documents can come from the opposing party, and models can misquote. In a legal quotation a changed word or number is an error, so the match must be whole and exact except for spacing, case, typographic marks and hyphens between letters.
+**Trade-offs:** The fence lowers the risk of hidden instructions, it does not remove it. A verified quote can still be misleading if it is cut (for example without its "non").
+
+## 2026-12-16 — LibreOffice called directly, without `libreoffice-convert`
+**Why:** The package ignored our bundled copy (it never read `LIBRE_OFFICE_PATH`), so Word previews worked only with a system LibreOffice, and its clean-up could crash the backend.

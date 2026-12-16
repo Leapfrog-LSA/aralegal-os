@@ -2,6 +2,9 @@
 // Callers always speak OpenAI-style tools + { role, content } messages; each
 // provider translates internally.
 
+/** An error whose message can be shown to the user as it is. */
+export class UserFacingError extends Error {}
+
 export type Provider = "claude" | "gemini";
 
 export type OpenAIToolSchema = {

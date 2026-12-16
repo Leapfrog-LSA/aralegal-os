@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import multer from "multer";
+import { isSafeZip } from "./zipGuard";
 
 export const MAX_UPLOAD_SIZE_BYTES = 100 * 1024 * 1024;
 export const MAX_UPLOAD_SIZE_MB = Math.round(
@@ -16,8 +17,13 @@ const memoryUpload = multer({
 
 export function singleFileUpload(fieldName: string): RequestHandler {
   return (req, res, next) => {
-    memoryUpload.single(fieldName)(req, res, (err) => {
-      if (!err) return next();
+    memoryUpload.single(fieldName)(req, res, async (err) => {
+      if (!err) {
+        if (!req.file || (await isSafeZip(req.file.buffer))) return next();
+        return void res.status(400).json({
+          detail: "This file expands to an abnormal size and was rejected.",
+        });
+      }
 
       if (err instanceof multer.MulterError) {
         if (err.code === "LIMIT_FILE_SIZE") {

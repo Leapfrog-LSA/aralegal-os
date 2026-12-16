@@ -1,6 +1,7 @@
 import { createServerSupabase } from "./supabase";
 import {
     resolveModel,
+    CLAUDE_LOW_MODELS,
     DEFAULT_TITLE_MODEL,
     DEFAULT_TABULAR_MODEL,
     type UserApiKeys,
@@ -18,7 +19,7 @@ export type UserModelSettings = {
 // (the dev-mode env fallback).
 function resolveTitleModel(apiKeys: UserApiKeys): string {
     if (apiKeys.gemini?.trim()) return DEFAULT_TITLE_MODEL;
-    if (apiKeys.claude?.trim()) return "claude-haiku-4-5";
+    if (apiKeys.claude?.trim()) return CLAUDE_LOW_MODELS[0];
     return DEFAULT_TITLE_MODEL;
 }
 

@@ -1,3 +1,4 @@
+import { UserFacingError } from "../lib/llm";
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth";
 import { createServerSupabase } from "../lib/supabase";
@@ -324,13 +325,6 @@ chatRouter.post("/", requireAuth, async (req, res) => {
         model?: string;
     };
 
-    console.log("[chat/stream] incoming request", {
-        userId,
-        chat_id,
-        project_id,
-        model,
-        messageCount: messages?.length,
-    });
 
     const userEmail = res.locals.userEmail as string | undefined;
     const db = createServerSupabase();
@@ -388,7 +382,6 @@ chatRouter.post("/", requireAuth, async (req, res) => {
         chatTitle = newChat.title;
     }
 
-    console.log("[chat/stream] resolved chatId", chatId);
 
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
     if (lastUser) {
@@ -420,11 +413,6 @@ chatRouter.post("/", requireAuth, async (req, res) => {
 
     const workflowStore = await buildWorkflowStore(userId, userEmail, db);
 
-    console.log("[chat/stream] starting LLM stream", {
-        apiMessageCount: apiMessages.length,
-        docCount: Object.keys(docIndex).length,
-        workflowCount: Object.keys(workflowStore).length,
-    });
 
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
@@ -439,7 +427,7 @@ chatRouter.post("/", requireAuth, async (req, res) => {
     try {
         write(`data: ${JSON.stringify({ type: "chat_id", chatId })}\n\n`);
 
-        const { fullText, events } = await runLLMStream({
+        const { fullText, events, citationChecks } = await runLLMStream({
             apiMessages,
             docStore,
             docIndex,
@@ -452,12 +440,13 @@ chatRouter.post("/", requireAuth, async (req, res) => {
             projectId: project_id ?? null,
         });
 
-        console.log("[chat/stream] LLM stream finished", {
-            fullTextLen: fullText?.length ?? 0,
-            eventCount: events?.length ?? 0,
-        });
 
-        const annotations = extractAnnotations(fullText, docIndex, events);
+        const annotations = extractAnnotations(
+            fullText,
+            docIndex,
+            events,
+            citationChecks,
+        );
         await db.from("chat_messages").insert({
             chat_id: chatId,
             role: "assistant",
@@ -475,7 +464,7 @@ chatRouter.post("/", requireAuth, async (req, res) => {
         console.error("[chat/stream] error:", err);
         try {
             write(
-                `data: ${JSON.stringify({ type: "error", message: "Stream error" })}\n\n`,
+                `data: ${JSON.stringify({ type: "error", message: err instanceof UserFacingError ? err.message : "Stream error" })}\n\n`,
             );
             write("data: [DONE]\n\n");
         } catch {

@@ -9,6 +9,7 @@ import "katex/dist/katex.min.css";
 import { Copy, Check, ChevronDown, Download, Loader2 } from "lucide-react";
 import { AraLegalIcon } from "@/components/chat/araLegal-icon";
 import { displayCitationQuote, formatCitationPage } from "../shared/types";
+import { citationWarning } from "../tabular/citation-utils";
 import type {
     AssistantEvent,
     AraLegalCitationAnnotation,
@@ -942,13 +943,14 @@ function MarkdownContent({
                             const idx = parseInt(citMatch[1]);
                             const annotation = citationsList[idx];
                             if (annotation) {
-                                const tooltipText = `${formatCitationPage(annotation)}: "${displayCitationQuote(annotation)}"`;
+                                const warning = citationWarning(annotation.check);
+                                const tooltipText = `${warning ? `${warning.text}\n` : ""}${formatCitationPage(annotation)}: "${displayCitationQuote(annotation)}"`;
                                 return (
                                     <button
                                         onClick={() => {
                                             onCitationClick?.(annotation);
                                         }}
-                                        className="mx-0.5 inline-flex items-center justify-center rounded-full w-4 h-4 text-[10px] font-medium transition-colors align-super bg-gray-100 text-gray-900 hover:bg-gray-200"
+                                        className={`mx-0.5 inline-flex items-center justify-center rounded-full w-4 h-4 text-[10px] font-medium transition-colors align-super ${warning?.className ?? "bg-gray-100 text-gray-900 hover:bg-gray-200"}`}
                                         title={tooltipText}
                                     >
                                         {idx + 1}
@@ -1150,6 +1152,10 @@ export function AssistantMessage({
             // ignore
         }
     };
+
+    const notFoundCount = annotations.filter(
+        (a) => a.check === "not_found",
+    ).length;
 
     const lastContentIdx = events
         ? events.reduce(
@@ -1366,6 +1372,13 @@ export function AssistantMessage({
                                                     : undefined
                                             }
                                         />
+                                        {isLastContent && notFoundCount > 0 && (
+                                            <p className="mt-2 text-sm text-red-700">
+                                                {notFoundCount} of {annotations.length} quotes were
+                                                not found in the documents (red markers). Check them
+                                                before use.
+                                            </p>
+                                        )}
                                     </div>
                                 );
                             }

@@ -21,6 +21,14 @@ import {
     type LlmMessage,
     type OpenAIToolSchema,
 } from "./llm";
+import {
+    checkCitation,
+    explainCellMarks,
+    prepareDocument,
+    type CheckableDocument,
+    type CitationCheck,
+} from "./citationCheck";
+import { createFence, promptLabel } from "./untrusted";
 
 const STANDARD_FONT_DATA_URL = (() => {
     try {
@@ -513,7 +521,8 @@ export async function enrichWithPriorEvents(
             typeof documentId === "string"
                 ? slugByDocumentId.get(documentId)
                 : undefined;
-        return slug ? `${slug} ("${filename}")` : `"${filename}"`;
+        const name = promptLabel(String(filename));
+        return slug ? `${slug} ("${name}")` : `"${name}"`;
     };
 
     const lines: string[] = [];
@@ -535,7 +544,9 @@ export async function enrichWithPriorEvents(
             // can call edit_document / read_document on them. Emit one
             // line per copy, all attributed back to the same source.
             const srcLabel =
-                typeof ev.filename === "string" ? `"${ev.filename}"` : "";
+                typeof ev.filename === "string"
+                    ? `"${promptLabel(ev.filename)}"`
+                    : "";
             const copies = Array.isArray(ev.copies)
                 ? (ev.copies as {
                       new_filename?: unknown;
@@ -592,7 +603,7 @@ export function buildMessages(
     if (docAvailability.length) {
         systemContent += "\n\n---\nAVAILABLE DOCUMENTS:\n";
         for (const doc of docAvailability) {
-            const label = doc.folder_path ? `${doc.folder_path} / ${doc.filename}` : doc.filename;
+            const label = promptLabel(doc.folder_path ? `${doc.folder_path} / ${doc.filename}` : doc.filename);
             systemContent += `- ${doc.doc_id}: ${label}\n`;
         }
         systemContent +=
@@ -613,7 +624,7 @@ export function buildMessages(
     for (const msg of messages) {
         let content = msg.content ?? "";
         if (msg.role === "user" && msg.workflow) {
-            content = `[Workflow: ${msg.workflow.title} (id: ${msg.workflow.id})]\n\n${content}`;
+            content = `[Workflow: ${promptLabel(msg.workflow.title)} (id: ${msg.workflow.id})]\n\n${content}`;
         }
         if (msg.role === "user" && msg.files?.length) {
             const lines = msg.files.map((f) => {
@@ -621,8 +632,8 @@ export function buildMessages(
                     ? slugByDocumentId.get(f.document_id)
                     : undefined;
                 return slug
-                    ? `- ${slug}: ${f.filename}`
-                    : `- ${f.filename}`;
+                    ? `- ${slug}: ${promptLabel(f.filename)}`
+                    : `- ${promptLabel(f.filename)}`;
             });
             content = `[The user attached the following document(s) to this message:\n${lines.join("\n")}]\n\n${content}`;
         }
@@ -1131,6 +1142,12 @@ export async function runEditDocument(params: {
 // Tool dispatch
 // ---------------------------------------------------------------------------
 
+const NOT_FOUND = "Document not found.";
+const UNREADABLE = "Document could not be read.";
+const NO_TEXT =
+    "This document contains no readable text: it is probably a scan. Tell the user that its content could not be read.";
+const READ_FAILURES = new Set([NOT_FOUND, UNREADABLE, NO_TEXT]);
+
 async function readDocumentContent(
     docLabel: string,
     docStore: DocStore,
@@ -1140,18 +1157,10 @@ async function readDocumentContent(
     opts?: { emitEvents?: boolean },
 ): Promise<string> {
     const emitEvents = opts?.emitEvents ?? true;
-    console.log(`[read_document] called with docLabel="${docLabel}"`);
     const docInfo = docStore.get(docLabel);
     if (!docInfo) {
-        console.log(
-            `[read_document] MISS — docLabel "${docLabel}" not in docStore. Known labels:`,
-            Array.from(docStore.keys()),
-        );
-        return "Document not found.";
+        return NOT_FOUND;
     }
-    console.log(
-        `[read_document] docInfo: filename="${docInfo.filename}", file_type="${docInfo.file_type}", storage_path="${docInfo.storage_path}"`,
-    );
 
     const documentId = docIndex?.[docLabel]?.document_id;
     const emitDocRead = () => {
@@ -1185,96 +1194,48 @@ async function readDocumentContent(
                     current.bytes.byteOffset + current.bytes.byteLength,
                 ) as ArrayBuffer;
                 sourcePath = current.storage_path;
-                console.log(
-                    `[read_document] using current version path="${sourcePath}" (bytes=${raw.byteLength})`,
-                );
             } else {
-                console.log(
-                    `[read_document] loadCurrentVersionBytes returned null for documentId="${documentId}", falling back to original storage_path`,
-                );
             }
         }
         if (!raw) {
             raw = await downloadFile(docInfo.storage_path);
             if (raw) {
-                console.log(
-                    `[read_document] fallback download from storage_path="${docInfo.storage_path}" (bytes=${raw.byteLength})`,
-                );
             }
         }
         if (!raw) {
-            console.log(
-                `[read_document] FAILED to download any bytes for docLabel="${docLabel}" (tried path="${sourcePath}")`,
-            );
             emitDocRead();
-            return "Document could not be read.";
-        }
-        // Log the first 8 bytes so we can identify real file format regardless
-        // of the declared file_type. Valid .docx starts with "PK\x03\x04"
-        // (zip). Legacy .doc starts with "\xD0\xCF\x11\xE0" (OLE/CFB).
-        // %PDF-1 is a PDF even if mislabeled. Truncated uploads show as all-zero.
-        {
-            const head = Buffer.from(raw).subarray(0, 8);
-            const hex = head.toString("hex");
-            const ascii = head
-                .toString("binary")
-                .replace(/[^\x20-\x7e]/g, ".");
-            console.log(
-                `[read_document] magic bytes hex=${hex} ascii="${ascii}" for filename="${docInfo.filename}"`,
-            );
+            return UNREADABLE;
         }
         let text: string;
         if (docInfo.file_type === "pdf") {
             text = await extractPdfText(raw);
-            console.log(
-                `[read_document] pdf extracted length=${text.length} for filename="${docInfo.filename}"`,
-            );
         } else if (docInfo.file_type === "docx") {
             // Use the same flattening as the edit_document matcher so the
             // LLM sees exactly the characters it can anchor against.
             text = await extractDocxBodyText(Buffer.from(raw));
-            console.log(
-                `[read_document] docx extractDocxBodyText length=${text.length} for filename="${docInfo.filename}"`,
-            );
             if (!text) {
-                console.log(
-                    `[read_document] docx accepted-view extractor returned empty, falling back to mammoth for filename="${docInfo.filename}"`,
-                );
                 const mammoth = await import("mammoth");
                 const result = await mammoth.extractRawText({
                     buffer: Buffer.from(raw),
                 });
                 text = result.value;
-                console.log(
-                    `[read_document] docx mammoth fallback length=${text.length} for filename="${docInfo.filename}"`,
-                );
             }
         } else {
-            console.log(
-                `[read_document] unknown file_type="${docInfo.file_type}" for filename="${docInfo.filename}", trying mammoth`,
-            );
             const mammoth = await import("mammoth");
             const result = await mammoth.extractRawText({
                 buffer: Buffer.from(raw),
             });
             text = result.value;
-            console.log(
-                `[read_document] mammoth length=${text.length} for filename="${docInfo.filename}"`,
-            );
         }
-        console.log(
-            `[read_document] DONE filename="${docInfo.filename}" finalTextLength=${text.length} firstChars=${JSON.stringify(text.slice(0, 120))}`,
-        );
         emitDocRead();
-        return text;
+        return /[\p{L}\p{N}]/u.test(text.replace(/^\[Page \d+\]$/gm, ""))
+            ? text
+            : NO_TEXT;
     } catch (err) {
-        console.log(
-            `[read_document] THREW for docLabel="${docLabel}" filename="${docInfo.filename}":`,
-            err,
-        );
+        console.error("[read_document] failed:", (err as Error)?.name);
         if (emitEvents)
             write(`data: ${JSON.stringify({ type: "doc_read", filename: docInfo.filename })}\n\n`);
-        return "Document could not be read.";
+        return UNREADABLE;
     }
 }
 
@@ -1366,7 +1327,7 @@ async function findInDocumentContent(params: {
         db,
         { emitEvents: false },
     );
-    if (!text || text === "Document could not be read.") {
+    if (READ_FAILURES.has(text)) {
         write(
             `data: ${JSON.stringify({
                 type: "doc_find",
@@ -1646,9 +1607,9 @@ export async function runToolCalls(
                     const cell = tabularStore.cells.get(`${col.index}:${doc.id}`);
                     lines.push(`[COL:${colPos} "${col.name}" | ROW:${rowPos} "${doc.filename}"]`);
                     if (cell?.summary) {
-                        lines.push(`Summary: ${cell.summary}`);
+                        lines.push(`Summary: ${explainCellMarks(cell.summary)}`);
                         if (cell.flag) lines.push(`Flag: ${cell.flag}`);
-                        if (cell.reasoning) lines.push(`Reasoning: ${cell.reasoning}`);
+                        if (cell.reasoning) lines.push(`Reasoning: ${explainCellMarks(cell.reasoning)}`);
                     } else {
                         lines.push(`(not yet generated)`);
                     }
@@ -2123,7 +2084,6 @@ export async function runToolCalls(
         } else if (tc.function.name === "generate_docx") {
             const title = args.title as string;
             const landscape = !!(args.landscape);
-            console.log(`[generate_docx] title="${title}" landscape=${landscape} args.landscape=${args.landscape}`);
             const previewFilename = `${(title.replace(/[^a-zA-Z0-9 _-]/g, "").trim().slice(0, 64) || "document")}.docx`;
             write(`data: ${JSON.stringify({ type: "doc_created_start", filename: previewFilename })}\n\n`);
             const result = await generateDocx(
@@ -2230,6 +2190,39 @@ function parseCitations(text: string): ParsedCitation[] {
     }
 }
 
+/** Look for each quote in the text of the document it cites. */
+async function checkCitations(
+    citations: ParsedCitation[],
+    docStore: DocStore,
+    docIndex: DocIndex,
+    db: ReturnType<typeof createServerSupabase>,
+): Promise<CitationCheck[]> {
+    const prepared = new Map<string, CheckableDocument>();
+    const checks: CitationCheck[] = [];
+    for (const c of citations) {
+        const label = resolveDocLabel(c.doc_id, docStore, docIndex);
+        if (!label) {
+            checks.push("not_found"); // the model cites a document that is not here
+            continue;
+        }
+        let doc = prepared.get(label);
+        if (!doc) {
+            const text = await readDocumentContent(
+                label,
+                docStore,
+                () => {},
+                docIndex,
+                db,
+                { emitEvents: false },
+            );
+            doc = prepareDocument(READ_FAILURES.has(text) ? "" : text);
+            prepared.set(label, doc);
+        }
+        checks.push(checkCitation(doc, c.quote, c.page));
+    }
+    return checks;
+}
+
 // ---------------------------------------------------------------------------
 // LLM streaming loop
 // ---------------------------------------------------------------------------
@@ -2312,7 +2305,11 @@ export async function runLLMStream(params: {
      * generated docs still get persisted, but as standalone documents.
      */
     projectId?: string | null;
-}): Promise<{ fullText: string; events: AssistantEvent[] }> {
+}): Promise<{
+    fullText: string;
+    events: AssistantEvent[];
+    citationChecks: CitationCheck[];
+}> {
     const { apiMessages, docStore, docIndex, userId, db, write, extraTools, workflowStore, tabularStore, buildCitations, model, apiKeys, projectId } = params;
     const activeTools = extraTools?.length
         ? [...TOOLS, ...WORKFLOW_TOOLS, ...extraTools]
@@ -2321,16 +2318,10 @@ export async function runLLMStream(params: {
     // Extract system prompt; pass remaining turns to the adapter as
     // plain user/assistant messages.
     const rawMsgs = apiMessages as { role: string; content: string | null }[];
-    const systemPrompt =
-        rawMsgs[0]?.role === "system" ? (rawMsgs[0].content ?? "") : "";
-    console.log(
-        "[runLLMStream] system prompt:\n" +
-            "─".repeat(80) +
-            "\n" +
-            systemPrompt +
-            "\n" +
-            "─".repeat(80),
-    );
+    const fence = createFence();
+    const systemPrompt = `${
+        rawMsgs[0]?.role === "system" ? (rawMsgs[0].content ?? "") : ""
+    }\n\n${fence.policy}`;
     const chatMessages: LlmMessage[] = rawMsgs
         .filter((m) => m.role !== "system")
         .map((m) => ({
@@ -2547,23 +2538,35 @@ export async function runLLMStream(params: {
                 const row = r as { tool_call_id: string; content?: unknown };
                 resultByCallId.set(row.tool_call_id, String(row.content ?? ""));
             }
-            return toolCalls.map((c) => ({
-                tool_use_id: c.id,
-                content:
+            return toolCalls.map((c) => {
+                const result =
                     resultByCallId.get(c.id) ??
                     JSON.stringify({
                         error: `Tool '${c.function.name}' is not available.`,
-                    }),
-            }));
+                    });
+                return {
+                    tool_use_id: c.id,
+                    // Workflows are the user's own instructions and read
+                    // failures are ours; every other result can carry text
+                    // from a document.
+                    content:
+                        c.function.name === "read_workflow" ||
+                        READ_FAILURES.has(result)
+                            ? result
+                            : fence.wrap(result),
+                };
+            });
         },
     });
 
     flushText();
 
     // Parse and emit citations from <CITATIONS> block
+    const parsed = buildCitations ? [] : parseCitations(fullText);
+    const citationChecks = await checkCitations(parsed, docStore, docIndex, db);
     const citations = buildCitations
         ? buildCitations(fullText)
-        : parseCitations(fullText).map((c) => {
+        : parsed.map((c, i) => {
               const docInfo = resolveDoc(c.doc_id, docIndex);
               return {
                   ref: c.ref,
@@ -2574,12 +2577,13 @@ export async function runLLMStream(params: {
                   filename: docInfo?.filename ?? c.doc_id,
                   page: c.page,
                   quote: c.quote,
+                  check: citationChecks[i],
               };
           });
     write(`data: ${JSON.stringify({ type: "citations", citations })}\n\n`);
     write("data: [DONE]\n\n");
 
-    return { fullText, events };
+    return { fullText, events, citationChecks };
 }
 
 // ---------------------------------------------------------------------------
@@ -2590,8 +2594,9 @@ export function extractAnnotations(
     fullText: string,
     docIndex: DocIndex,
     events?: { type: string } & Record<string, unknown>[] | unknown[],
+    citationChecks?: CitationCheck[],
 ): unknown[] {
-    const out: unknown[] = parseCitations(fullText).map((c) => {
+    const out: unknown[] = parseCitations(fullText).map((c, i) => {
         const docInfo = resolveDoc(c.doc_id, docIndex);
         return {
             type: "citation_data",
@@ -2603,6 +2608,7 @@ export function extractAnnotations(
             filename: docInfo?.filename ?? c.doc_id,
             page: c.page,
             quote: c.quote,
+            check: citationChecks?.[i],
         };
     });
     if (Array.isArray(events)) {
@@ -2698,14 +2704,6 @@ export async function buildDocContext(
         }
     }
 
-    console.log(
-        "[buildDocContext] available docs:",
-        Object.entries(docIndex).map(([label, info]) => ({
-            label,
-            filename: info.filename,
-            document_id: info.document_id,
-        })),
-    );
     return { docIndex, docStore };
 }
 
@@ -2776,15 +2774,6 @@ export async function buildProjectDocContext(
         if (path) folderPaths.set(docLabel, path);
     }
 
-    console.log(
-        "[buildProjectDocContext] available docs:",
-        Object.entries(docIndex).map(([label, info]) => ({
-            label,
-            filename: info.filename,
-            document_id: info.document_id,
-            folder: folderPaths.get(label) ?? null,
-        })),
-    );
     return { docIndex, docStore, folderPaths };
 }
 

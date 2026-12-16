@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_MODEL_ID } from "../assistant/ModelToggle";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Loader2, Play, ChevronDown, MessageSquare, Download, Users } from "lucide-react";
@@ -91,7 +92,7 @@ export function TRView({ reviewId, projectId }: Props) {
         claudeApiKey: profile?.claudeApiKey ?? null,
         geminiApiKey: profile?.geminiApiKey ?? null,
     };
-    const tabularModel = profile?.tabularModel ?? "gemini-3-flash-preview";
+    const tabularModel = profile?.tabularModel ?? DEFAULT_MODEL_ID;
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
