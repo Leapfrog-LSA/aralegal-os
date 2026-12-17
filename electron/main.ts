@@ -36,6 +36,9 @@ import { initLogging, getLogPath, closeLogging } from "./logging";
 
 const LOCAL_USER_ID = "local-user";
 const LOCAL_USER_EMAIL = "user@local";
+// The first start after an installation is slow: the antivirus checks every
+// new file. Opening the app before the backend answers leaves it disconnected.
+const START_TIMEOUT_MS = 180_000;
 const JWT_TTL_SECONDS = 60 * 60 * 24; // 24h
 
 let win: BrowserWindow | null = null;
@@ -80,7 +83,7 @@ function createWindow(): BrowserWindow {
     height: 820,
     minWidth: 800,
     minHeight: 600,
-    title: "AraLegal",
+    title: "AraLegal OS",
     backgroundColor: "#0b0b0d",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -116,7 +119,7 @@ function createWindow(): BrowserWindow {
         `[loadURL failed] code=${errorCode} desc=${errorDescription} url=${validatedURL}`,
       );
       dialog.showErrorBox(
-        "AraLegal couldn't load",
+        "AraLegal OS couldn't load",
         `Failed to open ${validatedURL}\n\n${errorDescription} (code ${errorCode})\n\n` +
           (getLogPath() ? `Check the log file:\n${getLogPath()}` : ""),
       );
@@ -319,8 +322,8 @@ ipcMain.handle("aralegal:unlock", async (_e, password: unknown) => {
     await startSession(currentWorkspace);
     spawnFrontend();
     const [backendReady, frontendReady] = await Promise.all([
-      waitForBackend(20_000),
-      waitForFrontend(20_000),
+      waitForBackend(START_TIMEOUT_MS),
+      waitForFrontend(START_TIMEOUT_MS),
     ]);
     if (!backendReady) {
       // B5: surface backend startup failure instead of navigating into a
@@ -329,7 +332,7 @@ ipcMain.handle("aralegal:unlock", async (_e, password: unknown) => {
       if (exitInfo && exitInfo.code !== 0) {
         const tail = tailLogFile(50);
         dialog.showErrorBox(
-          "AraLegal couldn't start",
+          "AraLegal OS couldn't start",
           `The backend exited with code ${exitInfo.code}.\n\nLast log lines:\n\n${tail}`,
         );
         // tear down the session so the user can retry from the lock screen
@@ -339,7 +342,14 @@ ipcMain.handle("aralegal:unlock", async (_e, password: unknown) => {
         if (win) loadLockScreen(win);
         return { ok: false, error: "Backend failed to start." };
       }
-      console.warn("[unlock] backend slow to become ready; continuing.");
+      sessionJwt = null;
+      sessionSecret = null;
+      stopBackend();
+      stopFrontend();
+      return {
+        ok: false,
+        error: "AraLegal OS is taking too long to start. Try again.",
+      };
     }
     if (app.isPackaged && !isFrontendRunning()) {
       // Another program on port 3000: never load its page as if it were ours.

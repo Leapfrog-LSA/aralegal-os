@@ -45,7 +45,7 @@ type RosterRow = {
 };
 
 /**
- * Roster of every AraLegal member with access to the project, with controls to
+ * Roster of every AraLegal OS member with access to the project, with controls to
  * add/remove members. Mirrors AddDocumentsModal's frame.
  */
 export function PeopleModal({

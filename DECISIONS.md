@@ -120,3 +120,7 @@
 
 ## 2026-12-16 — LibreOffice called directly, without `libreoffice-convert`
 **Why:** The package ignored our bundled copy (it never read `LIBRE_OFFICE_PATH`), so Word previews worked only with a system LibreOffice, and its clean-up could crash the backend.
+
+## 2026-12-17 — Renamed to AraLegal OS
+**Chosen:** New name for the repository (`aralegal-os`, formerly `aralocal`), the program and every visible text.
+**Kept:** the package name `aralegal-desktop`, the `appId`, the `.aralegal` workspace folder, IPC and code identifiers. They locate the user's settings and data and let the installer replace older versions; changing them would leave both behind.

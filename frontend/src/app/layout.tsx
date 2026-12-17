@@ -15,7 +15,7 @@ const ebGaramond = EB_Garamond({
 });
 
 export const metadata: Metadata = {
-    title: "AraLegal - AI Legal Platform",
+    title: "AraLegal OS - AI Legal Platform",
     description:
         "AI-powered legal document analysis and contract review platform.",
     icons: {

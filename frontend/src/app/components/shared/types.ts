@@ -1,6 +1,6 @@
 import type { CitationCheck } from "../tabular/citation-utils";
 
-// Shared TypeScript types for AraLegal AI legal assistant
+// Shared TypeScript types for AraLegal OS AI legal assistant
 
 export interface AraLegalFolder {
   id: string;

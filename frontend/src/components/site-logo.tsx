@@ -39,7 +39,7 @@ export function SiteLogo({
             } ${className}`}
         >
             <AraLegalIcon size={iconSizes[size]} />
-            <span>AraLegal</span>
+            <span>AraLegal OS</span>
         </h1>
     );
 

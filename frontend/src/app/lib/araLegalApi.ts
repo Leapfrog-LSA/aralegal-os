@@ -1,5 +1,5 @@
 /**
- * AraLegal API client — all requests to the Node.js backend.
+ * AraLegal OS API client — all requests to the Node.js backend.
  * Attaches the Supabase auth token for user authentication.
  */
 

@@ -791,7 +791,7 @@ export async function applyTrackedEdits(
     edits: EditInput[],
     opts?: { author?: string },
 ): Promise<ApplyTrackedEditsResult> {
-    const author = opts?.author ?? "AraLegal";
+    const author = opts?.author ?? "AraLegal OS";
     const now = new Date().toISOString();
 
     const zip = await JSZip.loadAsync(bytes);

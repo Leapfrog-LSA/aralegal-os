@@ -1004,7 +1004,7 @@ interface Props {
     events?: AssistantEvent[];
     isStreaming?: boolean;
     isError?: boolean;
-    /** Human-readable error text rendered alongside the red AraLegal icon. */
+    /** Human-readable error text rendered alongside the red AraLegal OS icon. */
     errorMessage?: string;
     annotations?: AraLegalCitationAnnotation[];
     onCitationClick?: (citation: AraLegalCitationAnnotation) => void;

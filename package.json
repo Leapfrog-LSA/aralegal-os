@@ -1,7 +1,7 @@
 {
   "name": "aralegal-desktop",
-  "version": "0.3.0",
-  "description": "AraLegal — local desktop AI legal platform (Electron shell over the upstream Next.js + Express app)",
+  "version": "0.3.1",
+  "description": "AraLegal OS — local desktop AI legal platform (Electron shell over the upstream Next.js + Express app)",
   "license": "AGPL-3.0-only",
   "private": true,
   "main": "dist-electron/main.js",
@@ -33,7 +33,7 @@
   },
   "build": {
     "appId": "com.aralegal.desktop",
-    "productName": "AraLegal",
+    "productName": "AraLegal OS",
     "asar": true,
     "directories": {
       "output": "dist"
@@ -52,13 +52,13 @@
     ],
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
-      "artifactName": "AraLegal-Setup-${version}.${ext}"
+      "artifactName": "AraLegal-OS-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
-      "shortcutName": "AraLegal"
+      "shortcutName": "AraLegal OS"
     }
   }
 }

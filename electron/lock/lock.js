@@ -60,7 +60,7 @@ $("setPasswordBtn").addEventListener("click", async () => {
 
 function setBusy(busy, message) {
   $("status").hidden = !busy;
-  $("statusText").textContent = message ?? "Starting AraLegal…";
+  $("statusText").textContent = message ?? "Starting AraLegal OS… The first start can take a minute or two.";
   $("unlockBtn").disabled = busy;
   $("password").disabled = busy;
   $("setPasswordBtn").disabled = busy;

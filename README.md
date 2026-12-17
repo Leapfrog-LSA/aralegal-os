@@ -1,8 +1,8 @@
-# AraLegal (local desktop edition)
+# AraLegal OS (local desktop edition)
 
-> **Fork notice**: AraLegal (aralocal) is a modified version of [mikelocal](https://github.com/rafal-fryc/mikelocal) by rafal-fryc, originally licensed under AGPL-3.0. Modified by Leapfrog-LSA — May 2026.
+> **Fork notice**: AraLegal OS (formerly aralocal) is a modified version of [mikelocal](https://github.com/rafal-fryc/mikelocal) by rafal-fryc, originally licensed under AGPL-3.0. Modified by Leapfrog-LSA — May 2026.
 
-A downloadable desktop version of the AraLegal AI legal platform. Everything
+A downloadable desktop version of the AraLegal OS AI legal platform. Everything
 runs on your computer: documents, database, settings, model API calls.
 No Supabase, no cloud storage, no external login. The only network calls
 the app makes are to whichever model providers' API keys you configure
@@ -44,16 +44,16 @@ shell spawns both as child processes and gates them behind a lock screen.
 
 ## Using the app
 
-1. Run `AraLegal-Setup-<version>.exe` from `dist/`. (Unsigned — Windows
+1. Run `AraLegal-OS-Setup-<version>.exe` from `dist/`. (Unsigned — Windows
    SmartScreen will warn the first time. Click "More info" → "Run
    anyway".)
-2. Launch **AraLegal** from the Start menu.
+2. Launch **AraLegal OS** from the Start menu.
 3. **First launch** — pick a workspace folder. This is where your
    documents, database, and settings will live. Pick somewhere you back
-   up (e.g. inside `Documents`). AraLegal will refuse to use a folder inside
+   up (e.g. inside `Documents`). AraLegal OS will refuse to use a folder inside
    its own install directory.
 4. **Set a password** (minimum 10 characters). You'll enter it every
-   time you open AraLegal. **It can't be recovered**: write it down
+   time you open AraLegal OS. **It can't be recovered**: write it down
    somewhere safe. The password locks the app; it does **not** encrypt the
    documents and the database in the workspace folder. Anyone who can open
    that folder can read them, so turn on BitLocker.
@@ -77,7 +77,7 @@ chosen workspace.
 ### Starting fresh
 
 Delete the workspace folder (or pick a different one on next launch).
-AraLegal doesn't store anything outside the workspace and Electron's
+AraLegal OS doesn't store anything outside the workspace and Electron's
 `userData` directory (which only holds the path to the last-used
 workspace).
 
@@ -131,7 +131,7 @@ workspace).
 
 ### Process model
 
-When AraLegal launches:
+When AraLegal OS launches:
 
 1. Electron main creates the BrowserWindow with the lock screen
    (`electron/lock/lock.html`). Renderer is sandboxed, no nodeIntegration,
@@ -330,11 +330,11 @@ the counter. The real offline-attack defense is the scrypt parameters
     └── converted-pdfs/<userId>/<docId>.pdf   LibreOffice-converted previews
 ```
 
-Outside the workspace, AraLegal writes only to Electron's `userData`
-directory (typically `%APPDATA%/AraLegal/`):
+Outside the workspace, AraLegal OS writes only to Electron's `userData`
+directory (typically `%APPDATA%/aralegal-desktop/`):
 
 ```
-%APPDATA%/AraLegal/
+%APPDATA%/aralegal-desktop/
 ├── config.json   { "lastWorkspace": "C:\\Users\\…\\AraLegalWorkspace" }
 └── (no other persistent state)
 ```
@@ -387,7 +387,7 @@ DevTools (F12) works in dev only.
 npm run dist
 ```
 
-The installer ends up at `dist/AraLegal-Setup-<version>.exe` (~480 MB with
+The installer ends up at `dist/AraLegal-OS-Setup-<version>.exe` (~480 MB with
 bundled LibreOffice).
 
 > **First-time `fetch:libreoffice`** downloads ~290 MB from
@@ -420,7 +420,7 @@ npm run build:frontend    # next build + stage-frontend
 ## Project layout
 
 ```
-aralocal/
+aralegal-os/
 ├── electron/                    Electron main process
 │   ├── main.ts                  app lifecycle, IPC handlers, CSP, DevTools gating
 │   ├── auth.ts                  scrypt password hash + verify, lockout state

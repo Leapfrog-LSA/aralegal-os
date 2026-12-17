@@ -18,10 +18,10 @@ export default function LoginPage() {
         <div className="flex h-dvh items-center justify-center bg-gray-50 px-4">
             <div className="max-w-md text-center text-gray-700">
                 <h1 className="mb-3 text-2xl font-semibold text-gray-900">
-                    AraLegal is locked
+                    AraLegal OS is locked
                 </h1>
                 <p className="text-sm leading-6">
-                    Close this window and reopen the AraLegal desktop launcher to
+                    Close this window and reopen the AraLegal OS desktop launcher to
                     enter your password.
                 </p>
             </div>

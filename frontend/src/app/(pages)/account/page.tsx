@@ -189,8 +189,8 @@ export default function AccountPage() {
                         ) : capabilities ? (
                             <p className="text-sm text-amber-700">
                                 Not detected. LibreOffice ships bundled with
-                                AraLegal — if this message persists, the install
-                                may be incomplete. Try reinstalling AraLegal.
+                                AraLegal OS — if this message persists, the install
+                                may be incomplete. Try reinstalling AraLegal OS.
                                 Word uploads still work for text, but PDF
                                 preview is unavailable.
                             </p>

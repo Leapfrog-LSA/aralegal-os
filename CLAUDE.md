@@ -1,11 +1,11 @@
-# AraLegal (aralocal) — istruzioni di progetto
+# AraLegal OS (già aralocal) — istruzioni di progetto
 
 Desktop app Electron che impacchetta una web app Next.js + Express, con tutto
 in locale (SQLite, filesystem, niente cloud). Fork AGPL-3.0 di
 [mikelocal](https://github.com/rafal-fryc/mikelocal) — la nota di fork nel
 README è un obbligo di licenza (AGPL §5a): non rimuoverla.
 
-Repo: `Leapfrog-LSA/aralocal` · branch di lavoro: `main`
+Repo: `Leapfrog-LSA/aralegal-os` · branch di lavoro: `main`
 
 ## Stack
 

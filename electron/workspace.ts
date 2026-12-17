@@ -65,10 +65,10 @@ function isInsideInstallTree(workspace: string): boolean {
 
 export async function pickWorkspace(): Promise<string | null> {
   const result = await dialog.showOpenDialog({
-    title: "Choose a AraLegal workspace folder",
+    title: "Choose an AraLegal OS workspace folder",
     properties: ["openDirectory", "createDirectory"],
     message:
-      "AraLegal will store all of your documents, settings, and database in this folder.",
+      "AraLegal OS will store all of your documents, settings, and database in this folder.",
   });
   if (result.canceled || result.filePaths.length === 0) return null;
   const rawPicked = result.filePaths[0];
@@ -90,7 +90,7 @@ export async function pickWorkspace(): Promise<string | null> {
     await dialog.showMessageBox({
       type: "error",
       message:
-        "Workspace cannot live inside the AraLegal install directory. " +
+        "Workspace cannot live inside the AraLegal OS install directory. " +
         "Please pick a folder elsewhere (e.g. inside Documents).",
     });
     return null;
