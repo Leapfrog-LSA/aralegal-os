@@ -24,7 +24,10 @@ npm run install:all     # installa root + frontend + backend
 npm run dev             # frontend + Electron in sviluppo
 npm run build           # build electron + backend + frontend
 npm run dist            # installer Windows completo (scarica LibreOffice)
-npm --prefix frontend run lint   # eslint (unico controllo automatico esistente)
+npm --prefix frontend run lint            # eslint, solo frontend
+npx tsc --noEmit -p frontend             # controllo dei tipi: frontend
+npx tsc --noEmit -p backend              # controllo dei tipi: backend
+npx tsc --noEmit -p tsconfig.electron.json   # controllo dei tipi: electron
 ```
 
 **Non esiste una test suite.** Non dire che una modifica è "testata" senza
@@ -48,5 +51,5 @@ averla eseguita davvero: verifica avviando l'app o il singolo flusso toccato.
   una decisione cambia, non riscrivere la voce vecchia: marcala `SUPERSEDED`
   con un rimando e aggiungine una nuova datata in fondo.
 - `TODO.md` — lavori aperti.
-- `CODE-REVIEW-0.2.0.md` — review della versione corrente.
+- `CODE-REVIEW-0.2.0.md` — review storica della versione 0.2.0. I punti critici (C1–C5) sono corretti; lo stato di quelli rinviati sta in `TODO.md`. Prima di riportare un difetto, controllalo nel codice attuale.
 - `.claude/phases/` — storico delle fasi di sviluppo completate (PHASE-01..08).
